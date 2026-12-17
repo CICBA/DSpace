@@ -11,12 +11,15 @@ import java.sql.SQLException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.dspace.app.util.DCInputsReaderException;
+import org.dspace.authorize.AuthorizeException;
+import org.dspace.authorize.service.AuthorizeService;
 import org.dspace.content.Collection;
 import org.dspace.content.InProgressSubmission;
 import org.dspace.content.WorkspaceItem;
 import org.dspace.content.service.CollectionService;
 import org.dspace.content.service.ItemService;
 import org.dspace.content.service.WorkspaceItemService;
+import org.dspace.core.Constants;
 import org.dspace.core.Context;
 import org.dspace.util.UUIDUtils;
 import org.dspace.workflow.WorkflowItem;
@@ -39,10 +42,12 @@ public class CollectionReplacePatchOperation extends ReplacePatchOperation<Strin
     WorkspaceItemService workspaceItemService;
     @Autowired
     protected XmlWorkflowItemService xmlWorkflowItemService;
+    @Autowired
+    private AuthorizeService authorizeService;
 
     @Override
     void replace(Context context, HttpServletRequest currentRequest, InProgressSubmission source, String path,
-            Object value) throws SQLException, DCInputsReaderException {
+            Object value) throws SQLException, DCInputsReaderException, AuthorizeException {
 
         if (!(source instanceof WorkspaceItem) && !(source instanceof WorkflowItem)) {
             throw new IllegalArgumentException("the replace operation is only supported on workspaceitem");
@@ -51,13 +56,17 @@ public class CollectionReplacePatchOperation extends ReplacePatchOperation<Strin
         Collection fromCollection = source.getCollection();
         Collection toCollection = collectionService.find(context, UUIDUtils.fromString(uuid));
         if (source instanceof WorkspaceItem) {
-            WorkspaceItem wsi = (WorkspaceItem) source;
-            workspaceItemService.move(context, wsi, fromCollection, toCollection);
+            if (authorizeService.authorizeActionBoolean(context, toCollection, Constants.ADD)) {
+                WorkspaceItem wsi = (WorkspaceItem) source;
+                workspaceItemService.move(context, wsi, fromCollection, toCollection);
+            } else {
+                throw new AuthorizeException("An eperson must at least have submitter privileges to move a workspace " +
+                    "item into a collection");
+            }
         } else {
             XmlWorkflowItem wfi = (XmlWorkflowItem) source;
             xmlWorkflowItemService.move(context, wfi, fromCollection, toCollection);
         }
-
     }
 
     @Override
